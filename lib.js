@@ -149,10 +149,26 @@ export class ArgumentFramework {
   isLegalLabelling(labelling) {
     if (!isSameSet(labelling.labelled(), this.argids)) { return false; }
     const defeaters = (arg) => this.defeatermap.get(arg);
-    return [...labelling.in].every((arg) => defeaters(arg).isSubsetOf(labelling.out)) &&
-      [...labelling.out].every((arg) => !defeaters(arg).isDisjointFrom(labelling.in)) &&
+    return this.illegallyIn(labelling, false).size === 0 &&
+      this.illegallyOut(labelling, false).size === 0 &&
       [...labelling.undec].every((arg) =>
         defeaters(arg).isDisjointFrom(labelling.in) && !defeaters(arg).isDisjointFrom(labelling.undec));
+  }
+
+  // returns the Set of arguments labelled "in" that break rule 1 above,
+  // i.e. that have a defeater not labelled "out"
+  // checkParams: optionally check that every labelled argument is known
+  illegallyIn(labelling, checkParams = true) {
+    this._argSet(labelling.labelled(), checkParams);
+    return new Set([...labelling.in].filter((arg) => !this.defeatermap.get(arg).isSubsetOf(labelling.out)));
+  }
+
+  // returns the Set of arguments labelled "out" that break rule 2 above,
+  // i.e. that have no defeater labelled "in"
+  // checkParams: optionally check that every labelled argument is known
+  illegallyOut(labelling, checkParams = true) {
+    this._argSet(labelling.labelled(), checkParams);
+    return new Set([...labelling.out].filter((arg) => this.defeatermap.get(arg).isDisjointFrom(labelling.in)));
   }
 
   // check that arg is known in the framework
@@ -175,8 +191,9 @@ export class ArgumentFramework {
   }
 }
 
-// A Labelling consists of three disjoint Sets of arguments, "in", "out" and "undec"
-// TODO: Link a Labelling to an ArgumentFramework? (thus removing need for parameter in illegallyIn and illegallyOut functions and allowing for possibility of the argument framework changing after labelling was constructed)
+// A Labelling consists of three disjoint Sets of arguments, "in", "out" and "undec".
+// It is a plain value, not tied to any ArgumentFramework: the framework's
+// isLegalLabelling, illegallyIn and illegallyOut methods check it against one.
 export class Labelling {
   // ins, outs, undecs: iterables of arguments, copied into the labelling
   constructor(ins = [], outs = [], undecs = []) {
@@ -208,20 +225,6 @@ export class Labelling {
   // returns copy of this labelling
   clone() {
     return new Labelling(this.in, this.out, this.undec);
-  }
-
-  // Check legality of "in" arguments wrt provided framework
-  // to be legal, all defeaters of an "in" argument must be labelled "out"
-  // returns Set of illegally "in" labelled arguments
-  illegallyIn(af) {
-    return new Set([...this.in].filter((arg) => !af.defeatersOf(arg, false).isSubsetOf(this.out)));
-  }
-
-  // Check legality of "out" arguments wrt provided framework
-  // to be legal at least one defeater of an "out" argument must be labelled "in"
-  // returns Set of illegally "out" labelled arguments
-  illegallyOut(af) {
-    return new Set([...this.out].filter((arg) => af.defeatersOf(arg, false).isDisjointFrom(this.in)));
   }
 
   // move arg from one label to another
@@ -300,7 +303,7 @@ export class PreferredLabeller extends Labeller {
     // splits the illegally 'in' arguments into the super-illegal ones, which
     // are defeated by a legally 'in' or an 'undec' argument, and the rest
     const checkIn = (labelling) => {
-      const illegals = labelling.illegallyIn(af);
+      const illegals = af.illegallyIn(labelling, false);
       const legals = labelling.in.difference(illegals);
       const superIllegal = [];
       const illegal = [];
@@ -319,7 +322,7 @@ export class PreferredLabeller extends Labeller {
     // arguments made illegally 'out' by that move moved to undec
     const transitionLabelling = (labelling, arg) => {
       const next = labelling.clone().move(arg, 'in', 'out');
-      const illegallyOut = next.illegallyOut(af);
+      const illegallyOut = af.illegallyOut(next, false);
       for (const defeated of af.defeatedBy(arg, false)) {
         if (illegallyOut.has(defeated)) {
           next.move(defeated, 'out', 'undec');

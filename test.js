@@ -90,6 +90,17 @@ describe('An Argument Framework', function() {
     });
   });
 
+  it('should find the illegally labelled arguments of a labelling', function() {
+    const af = new ArgumentFramework({ '0' : ['1'], '1' : ['2'], '2' : [] });
+    // 0 is defeated by 1, which is not out (1 is legal: its defeater 2 is out);
+    // 2 has no defeater at all, so none that is in
+    const labelling = new Labelling(['0','1'],['2'],[]);
+    assert.deepEqual([...af.illegallyIn(labelling)], ['0']);
+    assert.deepEqual([...af.illegallyOut(labelling)], ['2']);
+    assert.throws(() => af.illegallyIn(new Labelling(['x'])), { message: 'unknown members of args - [x]' });
+    assert.throws(() => af.illegallyOut(new Labelling([],['x'])), { message: 'unknown members of args - [x]' });
+  });
+
   it('should accept Sets or arrays of arguments in queries', function() {
     const af = new ArgumentFramework({ '0' : ['1'], '1' : ['2'], '2' : [] });
     assert.equal(af.isComplete(new Set(['0','2'])), true);
