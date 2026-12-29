@@ -46,7 +46,10 @@ Object.keys(semantics).forEach(function(logic) {
 let network_options = {
   edges: {
     arrows: 'to',
-    color: 'gray'
+    color: 'gray',
+    // curve edges clockwise, so that the two edges of a symmetric attack are drawn
+    // apart without physics (the default 'dynamic' edges rely on the simulation)
+    smooth: { type: 'curvedCW', roundness: 0.2 }
   },
   locales: {
     en: {
@@ -132,6 +135,17 @@ function setNodesAndEdgesFromLabelNetwork(map) {
       edges.add({from: from_id, to: to_id});
     });
   })
+}
+
+// lays the network out with physics, then turns physics off, so that later
+// changes (recolouring, or adding arguments and attacks) don't move the arguments.
+// Call it when a new graph is shown.
+function settle(network) {
+  network.setOptions({ physics: { enabled: true } });
+  network.once('stabilized', function() {
+    network.setOptions({ physics: { enabled: false } });
+  });
+  network.stabilize();
 }
 
 function clearArguments() {

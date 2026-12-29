@@ -10,7 +10,6 @@
   <script type="text/javascript" src="js/vis.min.js"></script>
   <script type="text/javascript" src="js/graphs.js"></script>
   <script type="module" src="js/arguegraph.global.js"></script>
-  <link href="css/vis.min.css" rel="stylesheet" type="text/css" />
 
   <!-- Bootstrap -->
   <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css" integrity="sha384-BVYiiSIFeK1dGmJRAkycuHAHRg32OmUcww7on3RYdg4Va+PmSTsz/K68vbdEjh4u" crossorigin="anonymous">
@@ -196,6 +195,7 @@
     let generated = generate(num_nodes, degree_connected);
     setNodesAndEdgesFromLabelNetwork(generate(num_nodes, degree_connected));
     draw();
+    settle(network);
     let url = window.location.origin + window.location.pathname.replace('random','test') + "?" + encodeURIComponent(JSON.stringify(networkToLabelMap()));
     $('#share-url').attr('href', url);
   }
@@ -223,6 +223,7 @@
   // wait for the arguegraph module (js/arguegraph.global.js) to load
   document.addEventListener('DOMContentLoaded', function() {
     $('#semantics-options').val('grounded').change();
+    settle(network);
     let url = window.location.origin + window.location.pathname.replace('random','test') + "?" + encodeURIComponent(JSON.stringify(networkToLabelMap()));
     $('#share-url').attr('href', url);
   });
