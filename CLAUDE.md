@@ -11,16 +11,16 @@ Arguegraph is a small, dependency-free JavaScript (ES module) library for Dung-s
 - Run all tests: `npm test` (Node's built-in runner, `node --test test.js`; there are no dependencies to install)
 - Run a subset of tests: `node --test --test-name-pattern="Preferred labeller" test.js` (matches `describe`/`it` names)
 
-Tests use `node:test` and `node:assert/strict`, not mocha or chai. `assertIncludesLabelling` in `test.js` checks that a list of labellings contains one deeply equal to the expected `Labelling`; array order matters.
+Tests use `node:test` and `node:assert/strict`, not mocha or chai. `assertIncludesLabelling` in `test.js` checks that a list of labellings contains one equal to the expected `Labelling` (using `Labelling.equals`).
 
-CI (`.github/workflows/nodejsci.yml`) runs `npm test` on Node 22.x, 24.x and 26.x.
+CI (`.github/workflows/nodejsci.yml`) runs `npm test` on Node 22.x, 24.x and 26.x. Node 22 is the minimum (`engines` in `package.json`) because the code relies on the native ES2025 Set methods.
 
 ## Architecture
 
-- **Set helpers** (top of `lib.js`): arguments are string ids and sets are plain arrays assumed to have no duplicates. `complement(A, B)` returns the members of **B** not in A, so the argument order is reversed from what you might expect. `powerset`, `isSubset`, `isStrictSubset`, `intersection` and `union` are module-private.
-- **`ArgumentFramework`**: wraps a `defeatermap` (`{ arg: [defeaters of arg] }`). Every argument must be a key, even when it has no defeaters. The map stores *who defeats an argument*, not *who it attacks*; `defeatedBy(arg)` gives the reverse direction. The constructor validates the map and throws on bad input. Query methods (`isConflictFree`, `isAcceptable`, `isAdmissible`, `isComplete`, `isStable`, `isLegalLabelling`) take an optional `checkParams` flag (default `true`) that validates argument ids. Internal calls pass `false` to skip the check.
-- **`Labelling`**: three disjoint arrays `in` / `out` / `undec`. `move(arg, from, to)` changes it in place, and `clone()` makes a copy. `equals()` sorts its own and the other labelling's arrays in place.
-- **Labellers / semantics**: a private abstract base class `Labeller(af)` defines `extensions()` as the `in` set of each labelling from `labellings()`.
+- **Sets of arguments**: arguments are string ids and every set of arguments is a `Set`, using the native `union` / `intersection` / `difference` / `isSubsetOf` / `isDisjointFrom` methods. Methods that take a set of arguments accept any iterable (arrays included). Everything the library returns as a set of arguments is a `Set`, but `labellings()` and `extensions()` return arrays (of `Labelling`s and of `Set`s). The only module-private helpers are `isSameSet`, `isStrictSubset` and `powerset`.
+- **`ArgumentFramework`**: built from a plain object `{ arg: [defeaters of arg] }`. Every argument must be a key, even when it has no defeaters. It stores *who defeats an argument*, not *who it attacks*. The constructor validates the object, throws on bad input, and builds `argids` (a `Set`), `defeatermap` (`Map` of arg to its defeaters, read with `defeatersOf(arg)`) and `defeatsmap` (the reverse, read with `defeatedBy(arg)`). These Sets are returned directly, not copied, so callers must not change them. Query methods (`isConflictFree`, `isAcceptable`, `isAdmissible`, `isComplete`, `isStable`, `isLegalLabelling`) take an optional `checkParams` flag (default `true`) that validates argument ids (`isLegalLabelling` instead returns `false` for a labelling that doesn't cover exactly the framework's arguments). Internal calls pass `false` to skip the check.
+- **`Labelling`**: three disjoint Sets `in` / `out` / `undec`, copied from the constructor's arguments. `move(arg, from, to)` changes it in place and returns it, and `clone()` makes a copy. `equals()` ignores order. `unlabelled(args)` returns the members of `args` that have no label.
+- **Labellers / semantics**: a private abstract base class `Labeller(af)` defines `extensions()` as the `in` set of each labelling from `labellings()`; its `labellings()` throws, so subclasses must implement it.
   - `GroundedLabeller`: iterative in/out propagation starting from all-undec (Caminada 2008 pp. 16–17; Modgil & Caminada 2009 §4.1). It returns a single labelling.
   - `PreferredLabeller`: starts from all-`in` and transitions illegally-in arguments to out/undec (super-illegal arguments first), pruning candidates that are strictly dominated (Modgil & Caminada 2009 §5.1).
   - `StableSemantics` and `IdealSemantics` extend `PreferredLabeller` and override only `extensions()`. Stable keeps preferred labellings with an empty `undec`. Ideal intersects the preferred extensions, then takes the largest admissible subset.
@@ -28,5 +28,5 @@ CI (`.github/workflows/nodejsci.yml`) runs `npm test` on Node 22.x, 24.x and 26.
 
 ## Notes
 
-- The code was ported from CoffeeScript with decaffeinate (v0.3.0), which explains some idioms (`checkParams == null`, `var` closures, `!!ok`). A commented-out browser/CommonJS export block remains at the bottom of `lib.js`.
+- The demo site on the `gh-pages` branch ships its own older copy of the library (`js/arguegraph.js`), so API changes here don't affect it.
 - The reference paper (Caminada 2008) is in `etc/`. The README TODO lists planned work: argument games, more semantics (semi-stable, eager, CF2), and enumerating all complete labellings.

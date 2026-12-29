@@ -1,12 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isDeepStrictEqual } from 'node:util';
 import { ArgumentFramework, Labelling, GroundedLabeller, PreferredLabeller, IdealSemantics, StableSemantics } from './lib.js';
 
-// asserts that labellings contains a labelling deeply equal to expected
+// a Labelling as plain arrays, for readable failure messages
+const show = (labelling) => JSON.stringify({ in: [...labelling.in], out: [...labelling.out], undec: [...labelling.undec] });
+
+// asserts that labellings contains a labelling equal to expected
 const assertIncludesLabelling = (labellings, expected) =>
-  assert.ok(labellings.some((l) => isDeepStrictEqual(l, expected)),
-    `expected ${JSON.stringify(labellings)} to include ${JSON.stringify(expected)}`);
+  assert.ok(labellings.some((labelling) => labelling.equals(expected)),
+    `expected [${labellings.map(show)}] to include ${show(expected)}`);
 
 describe('A Labelling', function() {
   describe('should provide expected legality check for ', function() {
@@ -27,17 +29,52 @@ describe('A Labelling', function() {
       assert.equal(symmetric.isLegalLabelling(new Labelling(['1'],['0'],[])), true);
       assert.equal(symmetric.isLegalLabelling(new Labelling([],[],['0','1'])), true);
     });
+
+    it('labelling with an argument the framework does not know', function() {
+      const af = new ArgumentFramework({ '0' : [] });
+      assert.equal(af.isLegalLabelling(new Labelling(['0','1'],[],[])), false);
+    });
+  });
+
+  it('should reject an argument with more than one label', function() {
+    assert.throws(() => new Labelling(['0'],['0'],[]), { message: 'invalid labelling - dup found in in/out' });
+    assert.throws(() => new Labelling(['0'],[],['0']), { message: 'invalid labelling - dup found in in/undec' });
+    assert.throws(() => new Labelling([],['0'],['0']), { message: 'invalid labelling - dup found in out/undec' });
+  });
+
+  it('should compare labels regardless of order, without changing either labelling', function() {
+    const a = new Labelling(['1','0'],['2'],[]);
+    const b = new Labelling(['0','1'],['2'],[]);
+    assert.ok(a.equals(b));
+    assert.deepEqual([...a.in], ['1','0']);
+    assert.ok(!a.equals(new Labelling(['0'],['1','2'],[])));
+  });
+
+  it('should copy its arguments, so a clone is independent', function() {
+    const ins = ['0'];
+    const labelling = new Labelling(ins,['1'],[]);
+    ins.push('2');
+    assert.deepEqual([...labelling.in], ['0']);
+    const clone = labelling.clone().move('0','in','undec');
+    assert.ok(labelling.in.has('0'));
+    assert.ok(clone.undec.has('0'));
+  });
+
+  it('should only move arguments between known labels it holds', function() {
+    const labelling = new Labelling(['0'],[],[]);
+    assert.throws(() => labelling.move('0','in','maybe'), { message: 'unknown label - maybe' });
+    assert.throws(() => labelling.move('0','out','undec'), { message: 'argument 0 does not have label out' });
   });
 });
 
 describe('An Argument Framework', function() {
   describe('with malformed constructor param', function() {
     it('should throw error if param isnt map of arrays', function() {
-      assert.throws(() => new ArgumentFramework(['0']), { message: '@defeatermap[0] isnt an array.  @defeatermap must contain arrays.' });
+      assert.throws(() => new ArgumentFramework(['0']), { message: 'defeatermap[0] is not an array. defeatermap must contain arrays.' });
     });
 
     it('should throw error if map of arrays is incomplete', function() {
-      assert.throws(() => new ArgumentFramework({'0':['1']}), { message: 'unknown @defeatermap defeater of 0 - 1' });
+      assert.throws(() => new ArgumentFramework({'0':['1']}), { message: 'unknown defeater of 0 - 1' });
     });
   });
 
@@ -51,6 +88,14 @@ describe('An Argument Framework', function() {
       const af = new ArgumentFramework({'0':['1'],'1':[]});
       assert.throws(() => af.isDefeated('1', ['2']), { message: 'unknown members of args - [2]' });
     });
+  });
+
+  it('should accept Sets or arrays of arguments in queries', function() {
+    const af = new ArgumentFramework({ '0' : ['1'], '1' : ['2'], '2' : [] });
+    assert.equal(af.isComplete(new Set(['0','2'])), true);
+    assert.equal(af.isComplete(['0','2']), true);
+    assert.deepEqual([...af.defeatedBy('1')], ['0']);
+    assert.deepEqual([...af.defeatersOf('0')], ['1']);
   });
 
   describe('should give expected query results for a ', function() {
@@ -101,18 +146,18 @@ describe('Grounded labeller', function() {
     const extensions = labeller.extensions();
     assert.equal(extensions.length, 1); // by definition for this labeller!
     const extension = extensions[0];
-    assert.equal(extension.length, 2);
-    assert.ok(extension.includes('0'));
-    assert.ok(extension.includes('2'));
+    assert.equal(extension.size, 2);
+    assert.ok(extension.has('0'));
+    assert.ok(extension.has('2'));
   });
 
   it('tree with cross defeat', function() {
     const af = new ArgumentFramework({ '0' : [], '1' : ['0'], '2' : ['1','3'], '3': ['1'] });
     const labeller = new GroundedLabeller(af);
     const extension = labeller.extensions()[0];
-    assert.equal(extension.length, 2);
-    assert.ok(extension.includes('0'));
-    assert.ok(extension.includes('3'));
+    assert.equal(extension.size, 2);
+    assert.ok(extension.has('0'));
+    assert.ok(extension.has('3'));
   });
 });
 
@@ -179,8 +224,8 @@ describe('Stable Semantics', function() {
     const reasoner = new StableSemantics(af);
     const extensions = reasoner.extensions();
     assert.equal(extensions.length, 1);
-    assert.ok(extensions[0].includes('B'));
-    assert.ok(extensions[0].includes('D'));
+    assert.ok(extensions[0].has('B'));
+    assert.ok(extensions[0].has('D'));
   });
 });
 
@@ -193,7 +238,7 @@ describe('Ideal Semantics', function() {
     const reasoner = new IdealSemantics(af);
     const extensions = reasoner.extensions();
     assert.equal(extensions.length, 1);
-    assert.equal(extensions[0].length, 0);
+    assert.equal(extensions[0].size, 0);
   });
 
   // the grounded extension of this example is empty but the ideal extension
@@ -203,7 +248,7 @@ describe('Ideal Semantics', function() {
     const reasoner = new IdealSemantics(af);
     const extensions = reasoner.extensions();
     assert.equal(extensions.length, 1);
-    assert.equal(extensions[0].length, 1);
-    assert.equal(extensions[0][0], 'B');
+    assert.equal(extensions[0].size, 1);
+    assert.deepEqual([...extensions[0]], ['B']);
   });
 });

@@ -1,7 +1,7 @@
 {
   "name": "arguegraph",
   "description": "A javascript abstract argumentation library.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Matt South <matt@mattsouth.net>",
   "type": "module",
   "repository": {
@@ -15,5 +15,8 @@
   "scripts": {
     "test": "node --test test.js"
   },
-  "main": "lib.js"
+  "main": "lib.js",
+  "engines": {
+    "node": ">=22"
+  }
 }

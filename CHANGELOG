@@ -1,3 +1,8 @@
+v0.4.0
+sets of arguments are now Sets (labellings, extensions, defeatedBy, defeatersOf);
+queries accept any iterable of arguments; requires node 22 or later;
+Labelling.complement renamed unlabelled; clearer error messages
+
 v0.3.0
 migrate from coffeescript to javascript with decaffeinate
 
