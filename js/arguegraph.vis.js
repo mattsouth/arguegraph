@@ -17,9 +17,21 @@ let semantics = {
   },
   ideal: {
     name: 'Ideal Extension',
-    description: 'Ideal semantics produce a single extension that can be less sceptical than grounded.  Nodes/arguments are in the ideal extension if they can defend themselves and they are in all preferred extensions. Yellow nodes are in the idea extension. Red nodes are not.',
+    description: 'Ideal semantics produce a single extension that can be less sceptical than grounded.  Nodes/arguments are in the ideal extension if they can defend themselves and they are in all preferred extensions. Yellow nodes are in the ideal extension. Red nodes are not.',
     reasoner: 'IdealSemantics',
     multi: false
+  },
+  eager: {
+    name: 'Eager Extension',
+    description: 'Eager semantics produce a single extension that contains the ideal extension and can be larger.  Nodes/arguments are in the eager extension if they can defend themselves and they are in all semi-stable extensions. Yellow nodes are in the eager extension. Red nodes are not.',
+    reasoner: 'EagerSemantics',
+    multi: false
+  },
+  complete: {
+    name: 'Complete Extensions',
+    description: 'Complete semantics define every extension that defends itself and contains every argument it defends.  The grounded extension is the smallest complete extension and the preferred extensions are the largest, so there are usually more complete extensions than any other kind. The first is the grounded extension. Yellow nodes are in the selected extension. Red nodes are not.',
+    reasoner: 'CompleteSemantics',
+    multi: true
   },
   stable: {
     name: 'Stable Extensions',
@@ -27,10 +39,22 @@ let semantics = {
     reasoner: 'StableSemantics',
     multi: true
   },
+  semistable: {
+    name: 'Semi-stable Extensions',
+    description: 'Semi-stable semantics define the preferred extensions that leave as few nodes/arguments undecided as possible: as close to stable as the framework allows. When there are stable extensions, the semi-stable extensions are exactly the stable ones, but unlike stable semantics there is always at least one. Yellow nodes are in the selected extension. Red nodes are not.',
+    reasoner: 'SemiStableSemantics',
+    multi: true
+  },
   preferred: {
     name: 'Preferred Extensions',
-    description: 'Preferred semantics are the most credulous.  Nodes/arguments are in a preferred extension if they can defend themselves and the extension fills as much of the argument framework as it can.  There can be more than one extension. Yellow nodes are in the selected extension. Red nodes are not.',
+    description: 'Preferred semantics are the most credulous of the semantics that only accept nodes/arguments that can be defended.  Nodes/arguments are in a preferred extension if they can defend themselves and the extension fills as much of the argument framework as it can.  There can be more than one extension. Yellow nodes are in the selected extension. Red nodes are not.',
     reasoner: 'PreferredLabeller',
+    multi: true
+  },
+  cf2: {
+    name: 'CF2 Extensions',
+    description: 'CF2 semantics treat each cycle of attacks as a whole, choosing as many nodes/arguments from it as can sit together without attacking one another, once the attacks from earlier choices are accounted for. Unlike the other semantics, a node does not have to be defended to be accepted, so odd cycles have extensions that are not empty. Yellow nodes are in the selected extension. Red nodes are not.',
+    reasoner: 'CF2Semantics',
     multi: true
   }
 };
