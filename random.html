@@ -9,7 +9,7 @@
 
   <script type="text/javascript" src="js/vis.min.js"></script>
   <script type="text/javascript" src="js/graphs.js"></script>
-  <script type="text/javascript" src="js/arguegraph.js"></script>
+  <script type="module" src="js/arguegraph.global.js"></script>
   <link href="css/vis.min.css" rel="stylesheet" type="text/css" />
 
   <!-- Bootstrap -->
@@ -169,11 +169,11 @@
     extensions = reasoner.extensions();
     console.log(extensions.length, ' extension' + (extensions.length!=1 ? 's' : '')+ ' found in ', (new Date().getTime()-start.getTime()), ' millis');
     extension_index = (extensions.length>0) ? 0 : -1;
-    let extension = (extensions.length>0) ? extensions[0] : [];
+    let extension = (extensions.length>0) ? extensions[0] : new Set();
     showExtensionIndex();
     showGenerateParameters();
     for (node in map) {
-      nodes.update({id: node, border: 'grey', color: {background: (extension.indexOf(node)>-1?'yellow':'red'), border: 'grey', highlight:{background: (extension.indexOf(node)>-1?'gold':'tomato'), border: 'gray'}}});
+      nodes.update({id: node, border: 'grey', color: {background: (extension.has(node)?'yellow':'red'), border: 'grey', highlight:{background: (extension.has(node)?'gold':'tomato'), border: 'gray'}}});
     }
   }
 
@@ -181,10 +181,10 @@
   // called by extUp/extDown
   function update() {
     network.unselectAll();
-    let extension = extensions[extension_index];
+    let extension = extensions[extension_index] ?? new Set();
     showExtensionIndex();
     for (node in networkToMap()) {
-      nodes.update({id: node, border: 'grey', color: {background: (extension.indexOf(node)>-1?'yellow':'red'), border: 'grey', highlight:{background: (extension.indexOf(node)>-1?'gold':'tomato'), border: 'gray'}}});
+      nodes.update({id: node, border: 'grey', color: {background: (extension.has(node)?'yellow':'red'), border: 'grey', highlight:{background: (extension.has(node)?'gold':'tomato'), border: 'gray'}}});
     }
   }
 
@@ -220,9 +220,12 @@
   document.getElementById('semantics-options').onchange=function(event) {
     selectSemantics(event.target.value);
   };
-  $('#semantics-options').val('grounded').change();
-  let url = window.location.origin + window.location.pathname.replace('random','test') + "?" + encodeURIComponent(JSON.stringify(networkToLabelMap()));
-  $('#share-url').attr('href', url);
+  // wait for the arguegraph module (js/arguegraph.global.js) to load
+  document.addEventListener('DOMContentLoaded', function() {
+    $('#semantics-options').val('grounded').change();
+    let url = window.location.origin + window.location.pathname.replace('random','test') + "?" + encodeURIComponent(JSON.stringify(networkToLabelMap()));
+    $('#share-url').attr('href', url);
+  });
 
   </script>
 

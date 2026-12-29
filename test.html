@@ -9,7 +9,7 @@
 
   <script type="text/javascript" src="js/vis.min.js"></script>
   <script type="text/javascript" src="js/graphs.js"></script>
-  <script type="text/javascript" src="js/arguegraph.js"></script>
+  <script type="module" src="js/arguegraph.global.js"></script>
   <link href="css/vis.min.css" rel="stylesheet" type="text/css" />
 
   <!-- Bootstrap -->
@@ -149,9 +149,9 @@
 
   // update graph coloring
   function labelArguments() {
-    let extension = extensions[extension_index];
+    let extension = extensions[extension_index] ?? new Set();
     nodes.forEach(function(node) {
-      if (extension.indexOf(node.id.toString())>-1) {
+      if (extension.has(node.id.toString())) {
         node.color={background: 'yellow',border: 'gray', highlight:{background: 'gold', border: 'gray'}};
       } else {
         node.color={background:'red',border: 'gray', highlight:{background: 'tomato', border: 'gray'}};
@@ -228,26 +228,29 @@
   document.getElementById('semantics-options').onchange=function(event) {
     selectSemantics(event.target.value);
   };
-  $('#semantics-options').val('grounded').change();
-  // pre-populate argument framework from the querystring
-  if (window.location.search.length>0) {
-    let map = JSON.parse(decodeURIComponent(window.location.search.substr(1)));
-    labelMapToNetwork(map);
-    updateGraph();
-  }
-  // add graph change event handlers
-  nodes.on('add', function(evt, properties, senderId) {
-    updateGraph();
-  });
-  nodes.on('remove', function(evt, properties, senderId) {
-    counter=1;
-    updateGraph();
-  });
-  edges.on('add', function(evt, properties, senderId) {
-    updateGraph();
-  });
-  edges.on('remove', function(evt, properties, senderId) {
-    updateGraph();
+  // wait for the arguegraph module (js/arguegraph.global.js) to load
+  document.addEventListener('DOMContentLoaded', function() {
+    $('#semantics-options').val('grounded').change();
+    // pre-populate argument framework from the querystring
+    if (window.location.search.length>0) {
+      let map = JSON.parse(decodeURIComponent(window.location.search.substr(1)));
+      labelMapToNetwork(map);
+      updateGraph();
+    }
+    // add graph change event handlers
+    nodes.on('add', function(evt, properties, senderId) {
+      updateGraph();
+    });
+    nodes.on('remove', function(evt, properties, senderId) {
+      counter=1;
+      updateGraph();
+    });
+    edges.on('add', function(evt, properties, senderId) {
+      updateGraph();
+    });
+    edges.on('remove', function(evt, properties, senderId) {
+      updateGraph();
+    });
   });
 </script>
 

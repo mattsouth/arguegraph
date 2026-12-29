@@ -9,7 +9,7 @@
 
   <script type="text/javascript" src="js/vis.min.js"></script>
   <script type="text/javascript" src="js/graphs.js"></script>
-  <script type="text/javascript" src="js/arguegraph.js"></script>
+  <script type="module" src="js/arguegraph.global.js"></script>
   <link href="css/vis.min.css" rel="stylesheet" type="text/css" />
 
   <!-- Bootstrap -->
@@ -99,10 +99,10 @@
     let reasoner = new window[semantics[semantics_selected].reasoner](af);
     extensions = reasoner.extensions();
     extension_index = (extensions.length>0) ? 0 : -1;
-    let extension = (extensions.length>0) ? extensions[0] : [];
+    let extension = (extensions.length>0) ? extensions[0] : new Set();
     showExtensionIndex();
     for (node in test) {
-      nodes.update({id: node, label: String.fromCharCode('A'.charCodeAt(0) + parseInt(node)), border: 'grey', color: {background: (extension.indexOf(node)>-1?'yellow':'red'), border: 'grey', highlight:{background: (extension.indexOf(node)>-1?'gold':'tomato'), border: 'gray'}}});
+      nodes.update({id: node, label: String.fromCharCode('A'.charCodeAt(0) + parseInt(node)), border: 'grey', color: {background: (extension.has(node)?'yellow':'red'), border: 'grey', highlight:{background: (extension.has(node)?'gold':'tomato'), border: 'gray'}}});
       // remove unneeded attackers
       edges.get({filter: function(item){ return (item.to==node) }}).forEach(function(existing) {
         if (test[node].indexOf(existing.from)==-1) {
@@ -127,10 +127,10 @@
   function update() {
     let test = graphs[keys[index]];
     network.unselectAll();
-    let extension = extensions[extension_index];
+    let extension = extensions[extension_index] ?? new Set();
     showExtensionIndex();
     for (node in test) {
-      nodes.update({id: node, label: String.fromCharCode('A'.charCodeAt(0) + parseInt(node)), border: 'grey', color: {background: (extension.indexOf(node)>-1?'yellow':'red'), border: 'grey', highlight:{background: (extension.indexOf(node)>-1?'gold':'tomato'), border: 'gray'}}});
+      nodes.update({id: node, label: String.fromCharCode('A'.charCodeAt(0) + parseInt(node)), border: 'grey', color: {background: (extension.has(node)?'yellow':'red'), border: 'grey', highlight:{background: (extension.has(node)?'gold':'tomato'), border: 'gray'}}});
     }
   }
   function up() {
@@ -165,7 +165,10 @@
   document.getElementById('semantics-options').onchange=function(event) {
     selectSemantics(event.target.value);
   };
-  $('#semantics-options').val('grounded').change();
+  // wait for the arguegraph module (js/arguegraph.global.js) to load
+  document.addEventListener('DOMContentLoaded', function() {
+    $('#semantics-options').val('grounded').change();
+  });
 </script>
 
 </body>
