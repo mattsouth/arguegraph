@@ -1,6 +1,25 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ArgumentFramework, Labelling, GroundedLabeller, PreferredLabeller, IdealSemantics, StableSemantics, SemiStableSemantics } from './lib.js';
+import { ArgumentFramework, Labelling, GroundedLabeller, PreferredLabeller, IdealSemantics, StableSemantics, SemiStableSemantics, EagerSemantics, CF2Semantics } from './lib.js';
+
+// calls test(af, ids) for every framework with up to maxArgs arguments, '0', '1', ...
+const forAllFrameworks = (maxArgs, test) => {
+  for (let n = 0; n <= maxArgs; n++) {
+    const ids = [...Array(n).keys()].map(String);
+    const pairs = ids.flatMap((a) => ids.map((b) => [a, b]));
+    for (let mask = 0; mask < 2 ** pairs.length; mask++) {
+      const map = Object.fromEntries(ids.map((a) => [a, []]));
+      pairs.forEach(([a, b], i) => { if (mask & (1 << i)) { map[a].push(b); } });
+      test(new ArgumentFramework(map), ids, map);
+    }
+  }
+};
+
+// every subset of the array items, as arrays
+const subsetsOf = (items) => items.reduce((subs, item) => [...subs, ...subs.map((sub) => [...sub, item])], [[]]);
+
+// extensions as a sorted array of sorted, comma separated strings, for comparison
+const keysOf = (extensions) => extensions.map((extension) => [...extension].sort().join(',')).sort();
 
 // a Labelling as plain arrays, for readable failure messages
 const show = (labelling) => JSON.stringify({ in: [...labelling.in], out: [...labelling.out], undec: [...labelling.undec] });
@@ -278,23 +297,102 @@ describe('Semi-stable Semantics', function() {
   // compares with the definition directly: the complete extensions E whose range
   // (E and the arguments E defeats) is maximal, on every framework with up to 3 arguments
   it('agrees with the definition on all small frameworks', function() {
-    const key = (args) => [...args].sort().join(',');
-    for (let n = 0; n <= 3; n++) {
-      const ids = [...Array(n).keys()].map(String);
-      const pairs = ids.flatMap((a) => ids.map((b) => [a, b]));
-      for (let mask = 0; mask < 2 ** pairs.length; mask++) {
-        const map = Object.fromEntries(ids.map((a) => [a, []]));
-        pairs.forEach(([a, b], i) => { if (mask & (1 << i)) { map[a].push(b); } });
-        const af = new ArgumentFramework(map);
-        const subsets = ids.reduce((subs, a) => [...subs, ...subs.map((sub) => [...sub, a])], [[]]);
-        const complete = subsets.filter((sub) => af.isComplete(sub)).map((sub) => new Set(sub));
-        const range = (ext) => new Set([...ext, ...ids.filter((a) => af.isDefeated(a, ext))]);
-        const expected = complete.filter((ext) =>
-          !complete.some((other) => range(ext).isSubsetOf(range(other)) && range(other).size > range(ext).size));
-        const actual = new SemiStableSemantics(af).extensions();
-        assert.deepEqual(actual.map(key).sort(), expected.map(key).sort(), JSON.stringify(map));
+    forAllFrameworks(3, (af, ids, map) => {
+      const complete = subsetsOf(ids).filter((sub) => af.isComplete(sub)).map((sub) => new Set(sub));
+      const range = (ext) => new Set([...ext, ...ids.filter((a) => af.isDefeated(a, ext))]);
+      const expected = complete.filter((ext) =>
+        !complete.some((other) => range(ext).isSubsetOf(range(other)) && range(other).size > range(ext).size));
+      assert.deepEqual(keysOf(new SemiStableSemantics(af).extensions()), keysOf(expected), JSON.stringify(map));
+    });
+  });
+});
+
+describe('Eager Semantics', function() {
+  // the self-defeating F stops any labelling being stable. The preferred extensions
+  // are ['A'] and ['B','D'], so the ideal extension is empty, but the only
+  // semi-stable extension is ['B','D'], which is admissible, so it is the eager extension
+  it('can be less sceptical than ideal', function() {
+    const af = new ArgumentFramework({ 'A' : ['B'], 'B' : ['A'], 'C' : ['B','E'], 'D' : ['C'], 'E': ['D'], 'F': ['F'] });
+    assert.deepEqual(keysOf(new IdealSemantics(af).extensions()), ['']);
+    assert.deepEqual(keysOf(new EagerSemantics(af).extensions()), ['B,D']);
+  });
+
+  it('is empty for symmetric defeat', function() {
+    const af = new ArgumentFramework({ 'A' : ['B'], 'B' : ['A'] });
+    assert.deepEqual(keysOf(new EagerSemantics(af).extensions()), ['']);
+  });
+
+  // the eager extension is the largest admissible subset of the intersection of the
+  // semi-stable extensions; it is complete and contains the ideal extension
+  it('agrees with the definition on all small frameworks', function() {
+    forAllFrameworks(3, (af, ids, map) => {
+      const semiStable = new SemiStableSemantics(af).extensions();
+      const sceptical = semiStable.reduce((args, extension) => args.intersection(extension), new Set(ids));
+      const largest = subsetsOf([...sceptical]).filter((sub) => af.isAdmissible(sub)).sort((a, b) => b.length - a.length)[0];
+      const eager = new EagerSemantics(af).extensions();
+      assert.deepEqual(keysOf(eager), keysOf([largest]), JSON.stringify(map));
+      assert.ok(af.isComplete(eager[0]), JSON.stringify(map));
+      assert.ok(new IdealSemantics(af).extensions()[0].isSubsetOf(eager[0]), JSON.stringify(map));
+    });
+  });
+});
+
+describe('CF2 Semantics', function() {
+  // unlike the admissibility based semantics, which leave an odd cycle undecided,
+  // CF2 treats odd cycles like even ones
+  it('picks each argument of an odd cycle', function() {
+    const cycle = new ArgumentFramework({ 'A' : ['C'], 'B' : ['A'], 'C' : ['B'] });
+    assert.deepEqual(keysOf(new CF2Semantics(cycle).extensions()), ['A', 'B', 'C']);
+    assert.deepEqual(keysOf(new PreferredLabeller(cycle).extensions()), ['']);
+  });
+
+  // D is defeated only by C, so it is in every extension that leaves C out
+  it('works through the strongly connected components in order', function() {
+    const af = new ArgumentFramework({ 'A' : ['C'], 'B' : ['A'], 'C' : ['B'], 'D' : ['C'] });
+    assert.deepEqual(keysOf(new CF2Semantics(af).extensions()), ['A,D', 'B,D', 'C']);
+  });
+
+  it('excludes self-defeating arguments', function() {
+    const af = new ArgumentFramework({ 'A' : ['A'], 'B' : ['A'] });
+    assert.deepEqual(keysOf(new CF2Semantics(af).extensions()), ['B']);
+  });
+
+  it('labels the arguments an extension defeats out and the rest undec', function() {
+    const cycle = new ArgumentFramework({ 'A' : ['C'], 'B' : ['A'], 'C' : ['B'] });
+    const labellings = new CF2Semantics(cycle).labellings();
+    assert.equal(labellings.length, 3);
+    assertIncludesLabelling(labellings, new Labelling(['A'],['B'],['C']));
+    // CF2 extensions need not be admissible, so neither are these labellings legal
+    assert.equal(cycle.isLegalLabelling(labellings[0]), false);
+  });
+
+  // known properties: CF2 extensions are maximal conflict free sets, stable extensions
+  // are CF2 extensions, and on a framework without cycles CF2 gives the grounded extension
+  it('has the known properties of CF2 on all small frameworks', function() {
+    forAllFrameworks(3, (af, ids, map) => {
+      const cf2 = new CF2Semantics(af).extensions();
+      const conflictFree = subsetsOf(ids).filter((sub) => af.isConflictFree(sub)).map((sub) => new Set(sub));
+      const naive = conflictFree.filter((sub) => !conflictFree.some((other) => other.size > sub.size && sub.isSubsetOf(other)));
+      for (const extension of keysOf(cf2)) {
+        assert.ok(keysOf(naive).includes(extension), JSON.stringify(map));
       }
-    }
+      for (const extension of keysOf(new StableSemantics(af).extensions())) {
+        assert.ok(keysOf(cf2).includes(extension), JSON.stringify(map));
+      }
+      const acyclic = new Set(ids).size === 0 || !ids.some((a) => {
+        // is a on a cycle?
+        const seen = new Set(); const todo = [...af.defeatedBy(a)];
+        while (todo.length > 0) {
+          const next = todo.pop();
+          if (next === a) { return true; }
+          if (!seen.has(next)) { seen.add(next); todo.push(...af.defeatedBy(next)); }
+        }
+        return false;
+      });
+      if (acyclic) {
+        assert.deepEqual(keysOf(cf2), keysOf(new GroundedLabeller(af).extensions()), JSON.stringify(map));
+      }
+    });
   });
 });
 

@@ -32,11 +32,22 @@ const isSameSet = (A, B) => A.size === B.size && A.isSubsetOf(B);
 // returns true if every member of Set A is in Set B and B has more members
 const isStrictSubset = (A, B) => A.size < B.size && A.isSubsetOf(B);
 
-// returns an array of every subset of the array items, each as a Set
-const powerset = (items) =>
-  items
-    .reduce((subsets, item) => [...subsets, ...subsets.map((subset) => [...subset, item])], [[]])
-    .map((subset) => new Set(subset));
+// returns the largest admissible subset of args, which must be conflict free, in
+// framework af. Repeatedly dropping the members of args that args no longer defends
+// reaches it: an admissible subset of args is defended by itself, so it is never
+// dropped, and what remains at the end defends all its members.
+const largestAdmissibleSubset = (af, args) => {
+  let current = new Set(args);
+  for (;;) {
+    const defended = new Set([...current].filter((arg) => af.isAcceptable(arg, current, false)));
+    if (defended.size === current.size) { return current; }
+    current = defended;
+  }
+};
+
+// returns the intersection of the in sets of labellings, all within the framework af
+const sceptical = (af, labellings) =>
+  labellings.reduce((args, labelling) => args.intersection(labelling.in), af.argids);
 
 const LABELS = ['in', 'out', 'undec'];
 
@@ -383,11 +394,123 @@ export class SemiStableSemantics extends PreferredLabeller {
 
 // Ideal semantics yields a single extension that can be less sceptical than grounded
 export class IdealSemantics extends PreferredLabeller {
-  // Return the largest admissible subset of the intersection of all the preferred extensions
+  // Return the largest admissible subset of the intersection of all the preferred
+  // extensions (which is conflict free, as there is always a preferred extension)
   extensions() {
-    const sceptical = this.labellings().reduce((args, labelling) => args.intersection(labelling.in), this.af.argids);
-    // the empty set is always admissible, so a subset is always found
-    const subsets = powerset([...sceptical]).sort((a, b) => b.size - a.size);
-    return [subsets.find((subset) => this.af.isAdmissible(subset, false))];
+    return [largestAdmissibleSubset(this.af, sceptical(this.af, this.labellings()))];
+  }
+}
+
+// Eager semantics yields a single extension that can be less sceptical than ideal
+// (Caminada 2007)
+export class EagerSemantics extends SemiStableSemantics {
+  // Return the largest admissible subset of the intersection of all the semi-stable
+  // extensions (which is conflict free, as there is always a semi-stable extension)
+  extensions() {
+    return [largestAdmissibleSubset(this.af, sceptical(this.af, this.labellings()))];
+  }
+}
+
+// CF2 semantics (Baroni, Giacomin and Guida 2005) treats odd and even cycles alike,
+// unlike the admissibility based semantics. It works through the strongly connected
+// components (SCCs) of the framework in order: in each, it drops the arguments
+// defeated by those already chosen and recurses on what is left. A framework that
+// is a single SCC gets its maximal conflict free sets. CF2 extensions are maximal
+// conflict free sets of the whole framework, but need not be admissible.
+export class CF2Semantics extends Labeller {
+  // returns an array of extensions (Sets of arguments)
+  extensions() {
+    const { af } = this;
+
+    // returns the SCCs of the framework restricted to args, as an array of Sets in
+    // an order where no SCC is defeated by a later one (Tarjan's algorithm, which
+    // finds them in the reverse order)
+    const components = (args) => {
+      const index = new Map();
+      const lowlink = new Map();
+      const stack = [];
+      const found = [];
+      const visit = (arg) => {
+        index.set(arg, index.size);
+        lowlink.set(arg, index.get(arg));
+        stack.push(arg);
+        for (const defeated of af.defeatedBy(arg, false)) {
+          if (!args.has(defeated)) { continue; }
+          if (!index.has(defeated)) {
+            visit(defeated);
+            lowlink.set(arg, Math.min(lowlink.get(arg), lowlink.get(defeated)));
+          } else if (stack.includes(defeated)) {
+            lowlink.set(arg, Math.min(lowlink.get(arg), index.get(defeated)));
+          }
+        }
+        if (lowlink.get(arg) === index.get(arg)) {
+          const component = new Set();
+          let member;
+          do {
+            member = stack.pop();
+            component.add(member);
+          } while (member !== arg);
+          found.push(component);
+        }
+      };
+      for (const arg of args) {
+        if (!index.has(arg)) { visit(arg); }
+      }
+      return found.reverse();
+    };
+
+    // returns the maximal conflict free sets of the framework restricted to args
+    // (Bron-Kerbosch, finding maximal sets of arguments with no conflict between them)
+    const naive = (args) => {
+      const conflict = (a, b) => af.defeatersOf(a, false).has(b) || af.defeatersOf(b, false).has(a);
+      const result = [];
+      const extend = (chosen, candidates, excluded) => {
+        if (candidates.length === 0 && excluded.length === 0) {
+          result.push(new Set(chosen));
+          return;
+        }
+        for (const arg of [...candidates]) {
+          extend([...chosen, arg],
+            candidates.filter((other) => other !== arg && !conflict(arg, other)),
+            excluded.filter((other) => !conflict(arg, other)));
+          candidates = candidates.filter((other) => other !== arg);
+          excluded = [...excluded, arg];
+        }
+      };
+      extend([], [...args].filter((arg) => !conflict(arg, arg)), []);
+      return result;
+    };
+
+    // returns the CF2 extensions of the framework restricted to args
+    const cf2 = (args) => {
+      const sccs = components(args);
+      if (sccs.length <= 1) { return naive(args); }
+      const result = [];
+      // extension: the arguments chosen from the SCCs before sccs[i]
+      const choose = (i, extension) => {
+        if (i === sccs.length) {
+          result.push(extension);
+          return;
+        }
+        const undefeated = new Set([...sccs[i]].filter((arg) => af.defeatersOf(arg, false).isDisjointFrom(extension)));
+        for (const part of cf2(undefeated)) {
+          choose(i + 1, extension.union(part));
+        }
+      };
+      choose(0, new Set());
+      return result;
+    };
+
+    return cf2(af.argids);
+  }
+
+  // returns a labelling for each extension: the extension in, the arguments it
+  // defeats out and the rest undec. These need not be legal labellings, as CF2
+  // extensions need not be admissible.
+  labellings() {
+    return this.extensions().map((extension) => {
+      const out = new Set([...this.af.argids].filter((arg) => this.af.isDefeated(arg, extension, false)));
+      return new Labelling(extension, out, this.af.argids.difference(extension).difference(out));
+    });
   }
 }

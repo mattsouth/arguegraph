@@ -1,5 +1,6 @@
 v0.5.0 (unreleased)
-semi-stable semantics (SemiStableSemantics)
+semi-stable, eager and CF2 semantics (SemiStableSemantics, EagerSemantics, CF2Semantics);
+ideal semantics no longer tries every subset, so is much faster on larger frameworks
 
 v0.4.0
 sets of arguments are now Sets (labellings, extensions, defeatedBy, defeatersOf);
