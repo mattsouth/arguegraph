@@ -6,7 +6,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mattsouth/arguegraph"
+    "url": "git+https://github.com/mattsouth/arguegraph.git"
   },
   "license": "MIT",
   "bugs": {
@@ -18,5 +18,8 @@
   "main": "lib.js",
   "engines": {
     "node": ">=22"
-  }
+  },
+  "files": [
+    "lib.js"
+  ]
 }
