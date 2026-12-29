@@ -366,6 +366,21 @@ export class StableSemantics extends PreferredLabeller {
   }
 }
 
+// Semi-stable labellings are the complete labellings with minimal undec (Caminada 2006).
+// They are the same as the stable labellings whenever a framework has any, but
+// unlike stable semantics they always give at least one labelling.
+export class SemiStableSemantics extends PreferredLabeller {
+  // Every semi-stable labelling is preferred, and a preferred labelling whose undec
+  // is minimal among the preferred labellings is minimal among all the complete
+  // ones (a complete labelling with smaller undec would imply a semi-stable, so
+  // preferred, labelling with smaller undec). So filter the preferred labellings.
+  labellings() {
+    const preferred = super.labellings();
+    return preferred.filter((labelling) =>
+      !preferred.some((other) => isStrictSubset(other.undec, labelling.undec)));
+  }
+}
+
 // Ideal semantics yields a single extension that can be less sceptical than grounded
 export class IdealSemantics extends PreferredLabeller {
   // Return the largest admissible subset of the intersection of all the preferred extensions

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ArgumentFramework, Labelling, GroundedLabeller, PreferredLabeller, IdealSemantics, StableSemantics } from './lib.js';
+import { ArgumentFramework, Labelling, GroundedLabeller, PreferredLabeller, IdealSemantics, StableSemantics, SemiStableSemantics } from './lib.js';
 
 // a Labelling as plain arrays, for readable failure messages
 const show = (labelling) => JSON.stringify({ in: [...labelling.in], out: [...labelling.out], undec: [...labelling.undec] });
@@ -237,6 +237,64 @@ describe('Stable Semantics', function() {
     assert.equal(extensions.length, 1);
     assert.ok(extensions[0].has('B'));
     assert.ok(extensions[0].has('D'));
+  });
+});
+
+describe('Semi-stable Semantics', function() {
+  // the stable labelling {in:['B','D'],out:['A','C','E'],undec:[]} is the only semi-stable one
+  it('matches stable semantics when there are stable labellings', function() {
+    const af = new ArgumentFramework({ 'A' : ['B'], 'B' : ['A'], 'C' : ['B','E'], 'D' : ['C'], 'E': ['D'] });
+    const labellings = new SemiStableSemantics(af).labellings();
+    assert.equal(labellings.length, 1);
+    assertIncludesLabelling(labellings, new Labelling(['B','D'],['A','C','E'],[]));
+  });
+
+  // the self-defeating F stops any labelling being stable. Of the two preferred
+  // labellings, {in:['A'],...,undec:['C','D','E','F']} and {in:['B','D'],...,undec:['F']},
+  // only the second has minimal undec
+  it('picks the preferred labellings with minimal undec when none is stable', function() {
+    const af = new ArgumentFramework({ 'A' : ['B'], 'B' : ['A'], 'C' : ['B','E'], 'D' : ['C'], 'E': ['D'], 'F': ['F'] });
+    assert.equal(new StableSemantics(af).extensions().length, 0);
+    assert.equal(new PreferredLabeller(af).labellings().length, 2);
+    const labellings = new SemiStableSemantics(af).labellings();
+    assert.equal(labellings.length, 1);
+    assertIncludesLabelling(labellings, new Labelling(['B','D'],['A','C','E'],['F']));
+  });
+
+  it('keeps every labelling when their undecs are incomparable', function() {
+    // A and B defeat each other, and each defeats a different self-defeating argument
+    const af = new ArgumentFramework({ 'A' : ['B'], 'B' : ['A'], 'C' : ['A','C'], 'D' : ['B','D'] });
+    const extensions = new SemiStableSemantics(af).extensions();
+    assert.equal(extensions.length, 2);
+  });
+
+  it('gives an all-undec labelling for an odd cycle', function() {
+    const cycle = new ArgumentFramework({ '0' : ['1'], '1' : ['2'], '2' : ['0'] });
+    const labellings = new SemiStableSemantics(cycle).labellings();
+    assert.equal(labellings.length, 1);
+    assertIncludesLabelling(labellings, new Labelling([],[],['0','1','2']));
+  });
+
+  // compares with the definition directly: the complete extensions E whose range
+  // (E and the arguments E defeats) is maximal, on every framework with up to 3 arguments
+  it('agrees with the definition on all small frameworks', function() {
+    const key = (args) => [...args].sort().join(',');
+    for (let n = 0; n <= 3; n++) {
+      const ids = [...Array(n).keys()].map(String);
+      const pairs = ids.flatMap((a) => ids.map((b) => [a, b]));
+      for (let mask = 0; mask < 2 ** pairs.length; mask++) {
+        const map = Object.fromEntries(ids.map((a) => [a, []]));
+        pairs.forEach(([a, b], i) => { if (mask & (1 << i)) { map[a].push(b); } });
+        const af = new ArgumentFramework(map);
+        const subsets = ids.reduce((subs, a) => [...subs, ...subs.map((sub) => [...sub, a])], [[]]);
+        const complete = subsets.filter((sub) => af.isComplete(sub)).map((sub) => new Set(sub));
+        const range = (ext) => new Set([...ext, ...ids.filter((a) => af.isDefeated(a, ext))]);
+        const expected = complete.filter((ext) =>
+          !complete.some((other) => range(ext).isSubsetOf(range(other)) && range(other).size > range(ext).size));
+        const actual = new SemiStableSemantics(af).extensions();
+        assert.deepEqual(actual.map(key).sort(), expected.map(key).sort(), JSON.stringify(map));
+      }
+    }
   });
 });
 
