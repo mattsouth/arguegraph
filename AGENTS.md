@@ -27,11 +27,11 @@ CI (`.github/workflows/nodejsci.yml`) runs `npm test` on Node 22.x, 24.x and 26.
 - **Labellers / semantics**: a private abstract base class `Labeller(af)` defines `extensions()` as the `in` set of each labelling from `labellings()`; its `labellings()` throws, so subclasses must implement it.
   - `GroundedLabeller`: iterative in/out propagation starting from all-undec (Caminada 2008 pp. 16–17; Modgil & Caminada 2009 §4.1). It returns a single labelling.
   - `PreferredLabeller`: starts from all-`in` and transitions illegally-in arguments to out/undec (super-illegal arguments first), pruning candidates that are strictly dominated (Modgil & Caminada 2009 §5.1).
-  - `StableSemantics` and `IdealSemantics` extend `PreferredLabeller` and override only `extensions()`. Stable keeps preferred labellings with an empty `undec`. Its `labellings()` still returns all the preferred labellings. Ideal intersects the preferred extensions, then takes the largest admissible subset.
+  - `StableSemantics`, `SemiStableSemantics` and `IdealSemantics` extend `PreferredLabeller`. Stable overrides only `extensions()`, keeping preferred labellings with an empty `undec`; its `labellings()` still returns all the preferred labellings. Semi-stable overrides `labellings()`, keeping the preferred labellings with minimal `undec`. That equals the definition over complete labellings, because every semi-stable labelling is preferred. Ideal intersects the preferred extensions, then takes the largest admissible subset.
 - Error messages are asserted verbatim in tests (e.g. `'unknown arg - 2'`), so changing a message means updating `test.js`.
 
 ## Notes
 
 - User-visible changes go in `CHANGELOG`, under the version they will ship in.
 - The demo site is on the `gh-pages` branch. Its `js/arguegraph.js` is an unmodified copy of `lib.js`, which `js/arguegraph.global.js` puts on `window` for the pages' scripts. To update the demo, copy `lib.js` over it and adjust the pages for any API changes. The pages need an HTTP server to run locally (e.g. `python3 -m http.server`), because browsers don't load module scripts from `file://`.
-- The reference paper (Caminada 2008) is in `etc/`. The README TODO lists planned work: argument games, more semantics (semi-stable, eager, CF2), and enumerating all complete labellings.
+- The reference paper (Caminada 2008) is in `etc/`. The README TODO lists planned work: argument games, more semantics (eager, CF2), and enumerating all complete labellings.
