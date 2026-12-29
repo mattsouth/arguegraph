@@ -4,6 +4,8 @@ Abstract argumentation considers an argument framework to be a directed graph wh
 
 [Demo](http://mattsouth.github.io/arguegraph/index.html) - Review all distinct argument frameworks with up to three nodes and test/share your own.
 
+[Semantics](etc/semantics.md) - What each of the library's semantics accepts, with two small frameworks that show every difference between them.
+
 ## References
 
 * [A Gentle Introduction to Argumentation Semantics - Caminada 2008](http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.379.6308&rep=rep1&type=pdf)
