@@ -1,5 +1,5 @@
 v0.5.0 (unreleased)
-semi-stable, eager and CF2 semantics (SemiStableSemantics, EagerSemantics, CF2Semantics);
+complete, semi-stable, eager and CF2 semantics (CompleteSemantics, SemiStableSemantics, EagerSemantics, CF2Semantics);
 ideal semantics no longer tries every subset, so is much faster on larger frameworks
 
 v0.4.0

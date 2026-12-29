@@ -14,5 +14,4 @@ Abstract argumentation considers an argument framework to be a directed graph wh
 ## TODO
 
 * Argument game implementations
-* Generate all complete labellings
 * Alternative sources of arguments

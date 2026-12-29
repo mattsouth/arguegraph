@@ -304,6 +304,37 @@ export class GroundedLabeller extends Labeller {
   }
 }
 
+// Every complete labelling: a labelling where an argument is in iff all its
+// defeaters are out, and out iff one of its defeaters is in (Caminada 2008).
+// Every complete extension contains the grounded extension and avoids what it
+// defeats, so this starts from the grounded labelling and searches the
+// conflict-free subsets of the remaining undec arguments for complete ones.
+// The first labelling returned is the grounded one.
+export class CompleteSemantics extends Labeller {
+  labellings() {
+    const { af } = this;
+    const [grounded] = new GroundedLabeller(af).labellings();
+    const candidates = [...grounded.undec].filter((arg) => !af.isDefeated(arg, new Set([arg]), false));
+    const result = [];
+    const choose = (i, extension) => {
+      if (i === candidates.length) {
+        if (af.isComplete(extension, false)) {
+          const out = new Set([...af.argids].filter((arg) => af.isDefeated(arg, extension, false)));
+          result.push(new Labelling(extension, out, af.argids.difference(extension).difference(out)));
+        }
+        return;
+      }
+      const arg = candidates[i];
+      choose(i + 1, extension);
+      if (!af.isDefeated(arg, extension, false) && af.defeatedBy(arg, false).isDisjointFrom(extension)) {
+        choose(i + 1, new Set(extension).add(arg));
+      }
+    };
+    choose(0, new Set(grounded.in));
+    return result;
+  }
+}
+
 // A credulous semantics that can return multiple labellings
 export class PreferredLabeller extends Labeller {
   // see section 5.1 of Modgil and Caminada 2009

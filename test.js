@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ArgumentFramework, Labelling, GroundedLabeller, PreferredLabeller, IdealSemantics, StableSemantics, SemiStableSemantics, EagerSemantics, CF2Semantics } from './lib.js';
+import { ArgumentFramework, Labelling, GroundedLabeller, PreferredLabeller, IdealSemantics, StableSemantics, CompleteSemantics, SemiStableSemantics, EagerSemantics, CF2Semantics } from './lib.js';
 
 // calls test(af, ids) for every framework with up to maxArgs arguments, '0', '1', ...
 const forAllFrameworks = (maxArgs, test) => {
@@ -256,6 +256,43 @@ describe('Stable Semantics', function() {
     assert.equal(extensions.length, 1);
     assert.ok(extensions[0].has('B'));
     assert.ok(extensions[0].has('D'));
+  });
+});
+
+describe('Complete Semantics', function() {
+  it('gives the grounded labelling first', function() {
+    const af = new ArgumentFramework({ 'A' : ['B'], 'B' : ['A'] });
+    const labellings = new CompleteSemantics(af).labellings();
+    assert.ok(labellings[0].equals(new Labelling([], [], ['A','B'])));
+    assert.deepEqual(keysOf(new CompleteSemantics(af).extensions()), ['', 'A', 'B']);
+  });
+
+  it('includes complete labellings that are not preferred', function() {
+    const af = new ArgumentFramework({ 'A' : ['B'], 'B' : ['A'], 'C' : ['B'] });
+    const labellings = new CompleteSemantics(af).labellings();
+    assert.equal(labellings.length, 3);
+    assertIncludesLabelling(labellings, new Labelling([], [], ['A','B','C']));
+    assertIncludesLabelling(labellings, new Labelling(['A','C'], ['B'], []));
+    assertIncludesLabelling(labellings, new Labelling(['B'], ['A','C'], []));
+  });
+
+  it('gives only the grounded labelling when nothing else can be defended', function() {
+    const af = new ArgumentFramework({ 'A' : ['A'], 'B' : ['A'] });
+    assert.deepEqual(keysOf(new CompleteSemantics(af).extensions()), ['']);
+  });
+
+  // every complete labelling is legal, there is one for each complete extension,
+  // the grounded labelling comes first and the maximal ones are the preferred ones
+  it('agrees with the definition on all small frameworks', function() {
+    forAllFrameworks(3, (af, ids, map) => {
+      const labellings = new CompleteSemantics(af).labellings();
+      const extensions = labellings.map((labelling) => labelling.in);
+      assert.deepEqual(keysOf(extensions), keysOf(subsetsOf(ids).filter((sub) => af.isComplete(sub))), JSON.stringify(map));
+      assert.ok(labellings.every((labelling) => af.isLegalLabelling(labelling)), JSON.stringify(map));
+      assert.ok(labellings[0].equals(new GroundedLabeller(af).labellings()[0]), JSON.stringify(map));
+      const maximal = extensions.filter((ext) => !extensions.some((other) => ext.size < other.size && ext.isSubsetOf(other)));
+      assert.deepEqual(keysOf(maximal), keysOf(new PreferredLabeller(af).extensions()), JSON.stringify(map));
+    });
   });
 });
 
